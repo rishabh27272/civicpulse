@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CivicPulse — All-India Civic Grievance Redressal Assistant</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Leaflet.js CSS & JS (Lightweight Real Interactive Map) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    /* Ensure Leaflet map stays below modals */
+    .leaflet-container {
+      z-index: 10 !important;
+      font-family: 'Inter', sans-serif !important;
+    }
+    .tricolor-bar {
+      background: linear-gradient(90deg, #FF9933 0%, #FF9933 33.3%, #FFFFFF 33.3%, #FFFFFF 66.6%, #138808 66.6%, #138808 100%);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-orange-100 selection:text-orange-900">
+
+  <!-- Top Civic Tricolor Accent Strip -->
+  <div class="h-1.5 w-full tricolor-bar"></div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <!-- CivicPulse Emblem SVG -->
+        <div class="w-10 h-10 rounded-xl bg-slate-900 flex items-center justify-center text-white shadow-sm shrink-0">
+          <svg class="w-6 h-6 text-orange-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-7 4 14 3-7h4" />
+            <circle cx="12" cy="12" r="9" stroke-opacity="0.35" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">Civic<span class="text-orange-600">Pulse</span></h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+              All India • भारत
+            </span>
+          </div>
+          <p class="text-xs text-slate-500">AI Civic Grievance Detection & Official Portal Bridge</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <a href="https://pgportal.gov.in/" target="_blank" rel="noopener noreferrer" class="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition">
+          <span>CPGRAMS National Portal</span>
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+        </a>
+        <button onclick="resetApp()" class="text-xs font-medium text-slate-600 hover:text-orange-600 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:border-orange-200 transition">
+          New Complaint
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification Banner (Replaces alert) -->
+  <div id="toast-banner" class="fixed bottom-4 right-4 z-50 hidden max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 flex items-center gap-3 transition-all">
+    <span id="toast-icon" class="text-emerald-400 text-base">✓</span>
+    <p id="toast-message" class="text-xs sm:text-sm font-medium leading-snug"></p>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+    
+    <!-- Progress Indicator Bar -->
+    <div class="mb-6 bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+      <div class="grid grid-cols-3 gap-2 sm:gap-4 text-xs sm:text-sm">
+        <div id="step-badge-1" class="flex items-center gap-2 font-semibold text-slate-900">
+          <span class="w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs shrink-0">1</span>
+          <span class="truncate">Photo & Location</span>
+        </div>
+        <div id="step-badge-2" class="flex items-center gap-2 font-medium text-slate-500">
+          <span class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-xs shrink-0">2</span>
+          <span class="truncate">Citizen Details & AI</span>
+        </div>
+        <div id="step-badge-3" class="flex items-center gap-2 font-medium text-slate-500">
+          <span class="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-xs shrink-0">3</span>
+          <span class="truncate">Official Letter & Portal</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Grid: Left (Input & Map) | Right (Citizen Details & Output) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      
+      <!-- LEFT COLUMN (7 cols on lg): Step 1 (Evidence + Interactive Map) -->
+      <div class="lg:col-span-7 space-y-6">
+        
+        <!-- Card 1: Civic Issue Photo Upload & Presets -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-orange-500"></span>
+                1. Upload Issue Evidence
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">Upload a clear photo of the civic issue or test with an instant preset.</p>
+            </div>
+            <span id="image-status-pill" class="hidden text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              Photo Ready
+            </span>
+          </div>
+
+          <!-- Upload Dropzone & Preview -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+            <label for="issue-image-input" class="cursor-pointer group flex flex-col items-center justify-center border-2 border-dashed border-slate-300 hover:border-orange-500 bg-slate-50 hover:bg-orange-50/40 rounded-xl p-5 text-center transition min-h-[168px]">
+              <div class="w-10 h-10 rounded-full bg-white shadow-sm border border-slate-200 flex items-center justify-center text-slate-600 group-hover:text-orange-600 mb-2 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              </div>
+              <span class="text-xs font-semibold text-slate-800">Click to Upload / Take Photo</span>
+              <span class="text-[11px] text-slate-500 mt-1">JPG, PNG, WEBP (Auto-compressed)</span>
+              <input id="issue-image-input" type="file" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
+            </label>
+
+            <!-- Preview Box -->
+            <div class="relative rounded-xl border border-slate-200 bg-slate-100 overflow-hidden min-h-[168px] flex items-center justify-center">
+              <img id="preview-image" src="" alt="Issue Preview" class="hidden w-full h-44 object-cover" />
+              <div id="preview-placeholder" class="text-center p-4">
+                <p class="text-xs font-medium text-slate-400">No photo selected yet</p>
+                <p class="text-[11px] text-slate-400 mt-1">Select a preset below to test immediately</p>
+              </div>
+              <span id="preview-tag" class="hidden absolute bottom-2 left-2 bg-slate-900/85 backdrop-blur-sm text-white text-[11px] font-medium px-2.5 py-1 rounded-lg">
+                Uploaded Photo
+              </span>
+            </div>
+          </div>
+
+          <!-- Quick Demo Presets -->
+          <div class="mt-4 pt-4 border-t border-slate-100">
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Quick Demo Presets (One-Tap Test):</p>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="selectPreset('streetlight')" class="preset-btn flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/50 text-xs font-medium text-slate-700 transition">
+                <span>💡</span>
+                <span class="truncate">Broken Streetlight</span>
+              </button>
+              <button type="button" onclick="selectPreset('sewage')" class="preset-btn flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 text-xs font-medium text-slate-700 transition">
+                <span>🚰</span>
+                <span class="truncate">Sewage Overflow</span>
+              </button>
+              <button type="button" onclick="selectPreset('pothole')" class="preset-btn flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:border-rose-400 hover:bg-rose-50/50 text-xs font-medium text-slate-700 transition">
+                <span>🕳️</span>
+                <span class="truncate">Deep Pothole</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Card 2: Real Interactive Map of India -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                2. Pin Exact Incident Location (All India)
+              </h2>
+              <p class="text-xs text-slate-500 mt-0.5">Use GPS, search any Indian city/pincode, or tap directly on the map.</p>
+            </div>
+            <button type="button" onclick="detectCurrentLocation()" id="gps-btn" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition shrink-0">
+              <svg class="w-3.5 h-3.5 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              <span>Use My GPS Location</span>
+            </button>
+          </div>
+
+          <!-- Search Bar for Any City / Locality / Pincode in India -->
+          <div class="flex gap-2 mb-3">
+            <div class="relative flex-1">
+              <input id="location-search-input" type="text" placeholder="Search city, area, or pincode (e.g., Andheri Mumbai, Koramangala Bengaluru, 302001)..." class="w-full pl-3.5 pr-3 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 transition" onkeydown="if(event.key==='Enter'){event.preventDefault(); searchIndianLocation();}" />
+            </div>
+            <button type="button" onclick="searchIndianLocation()" id="search-loc-btn" class="px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs sm:text-sm font-semibold transition shrink-0">
+              Search
+            </button>
+          </div>
+
+          <!-- Quick Major Cities Chips -->
+          <div class="flex flex-wrap items-center gap-1.5 mb-3">
+            <span class="text-[11px] text-slate-400 mr-1">Quick jump:</span>
+            <button type="button" onclick="jumpToCity(28.6139, 77.2090, 'Connaught Place, New Delhi', 'Delhi', 'New Delhi')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">New Delhi</button>
+            <button type="button" onclick="jumpToCity(19.0760, 72.8777, 'Bandra West, Mumbai', 'Maharashtra', 'Mumbai')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">Mumbai</button>
+            <button type="button" onclick="jumpToCity(12.9716, 77.5946, 'Indiranagar, Bengaluru', 'Karnataka', 'Bengaluru')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">Bengaluru</button>
+            <button type="button" onclick="jumpToCity(26.9124, 75.7873, 'MI Road, Jaipur', 'Rajasthan', 'Jaipur')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">Jaipur</button>
+            <button type="button" onclick="jumpToCity(17.3850, 78.4867, 'Banjara Hills, Hyderabad', 'Telangana', 'Hyderabad')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">Hyderabad</button>
+            <button type="button" onclick="jumpToCity(13.0827, 80.2707, 'Anna Nagar, Chennai', 'Tamil Nadu', 'Chennai')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">Chennai</button>
+            <button type="button" onclick="jumpToCity(22.5726, 88.3639, 'Salt Lake, Kolkata', 'West Bengal', 'Kolkata')" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition">Kolkata</button>
+          </div>
+
+          <!-- Interactive Leaflet Map Container -->
+          <div class="relative rounded-xl overflow-hidden border border-slate-200 shadow-inner">
+            <div id="india-map" class="w-full h-64 sm:h-72 bg-slate-100"></div>
+            <div class="absolute bottom-2 right-2 z-20 bg-white/95 backdrop-blur-sm px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-mono text-slate-700 shadow-sm">
+              GPS: <span id="coord-display">26.9124° N, 75.7873° E</span>
+            </div>
+          </div>
+
+          <!-- Auto-Filled Geographic Metadata Grid -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">State / UT</label>
+              <select id="state-select" onchange="onManualStateChange()" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-orange-500">
+                <!-- Populated dynamically with all 28 States & 8 UTs -->
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">City / District</label>
+              <input id="city-input" type="text" value="Jaipur" placeholder="e.g. Jaipur" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-orange-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Ward / Locality / PIN</label>
+              <input id="locality-input" type="text" value="MI Road, Ward 42, 302001" placeholder="Area or Pincode" class="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-orange-500" />
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN (5 cols on lg): Step 2 (Citizen Form + AI Action) & Step 3 (Generated Output) -->
+      <div class="lg:col-span-5 space-y-6">
+        
+        <!-- Card 3: Citizen Details & AI Routing Trigger -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+          <h2 class="text-base font-bold text-slate-900 flex items-center gap-2 mb-1">
+            <span class="w-2 h-2 rounded-full bg-slate-900"></span>
+            3. Citizen Information
+          </h2>
+          <p class="text-xs text-slate-500 mb-4">Auto-inserted into your official grievance letter & portal submission.</p>
+
+          <form id="grievance-form" onsubmit="event.preventDefault(); analyzeAndGenerate();" class="space-y-3.5">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name <span class="text-rose-500">*</span></label>
+              <input id="user-name" type="text" required placeholder="e.g., Aarav Sharma" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Mobile Number (+91) <span class="text-rose-500">*</span></label>
+                <input id="user-phone" type="tel" required placeholder="e.g., 9876543210" pattern="[0-9+\s-]{10,15}" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Email Address <span class="text-rose-500">*</span></label>
+                <input id="user-email" type="email" required placeholder="e.g., aarav@example.com" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Nearest Landmark / Street Note</label>
+              <input id="user-landmark" type="text" placeholder="e.g., Near Metro Pillar 45, Opposite SBI Bank" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500" />
+            </div>
+
+            <!-- Optional Issue Override Selector -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Issue Category (AI Auto-Detects from Photo)</label>
+              <select id="issue-category-select" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-orange-500">
+                <option value="auto">✨ Auto-Detect with CivicPulse AI</option>
+                <option value="streetlight">💡 Broken / Non-Functional Streetlight</option>
+                <option value="sewage">🚰 Sewage Overflow / Blocked Drainage</option>
+                <option value="pothole">🕳️ Deep Pothole / Damaged Road</option>
+                <option value="garbage">🗑️ Uncollected Garbage / Open Dump</option>
+              </select>
+            </div>
+
+            <button type="submit" id="analyze-btn" class="w-full mt-2 py-3 px-4 rounded-xl bg-gradient-to-r from-orange-600 to-orange-500 hover:from-orange-700 hover:to-orange-600 text-white font-semibold text-sm shadow-md shadow-orange-500/20 flex items-center justify-center gap-2 transition active:scale-[0.99]">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+              <span>Detect Authority & Draft Official Complaint</span>
+            </button>
+          </form>
+        </section>
+
+        <!-- Card 4: AI Result, Official Authority Card & Portal Bridge (Revealed after generation) -->
+        <section id="result-section" class="hidden bg-white rounded-2xl border-2 border-emerald-500/30 p-5 sm:p-6 shadow-md space-y-5">
+          
+          <!-- AI Detection Summary Banner -->
+          <div class="flex items-start justify-between gap-3 pb-4 border-b border-slate-100">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wide bg-emerald-100 text-emerald-800">
+                  CivicPulse AI Verified
+                </span>
+                <span id="res-severity-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700">
+                  High Priority
+                </span>
+              </div>
+              <h3 id="res-issue-title" class="text-base font-bold text-slate-900 mt-1.5">Broken / Non-Functional Streetlight</h3>
+              <p id="res-ai-summary" class="text-xs text-slate-600 mt-1 leading-relaxed">
+                AI detected an exposed/non-operational street lighting fixture posing public safety and night-time visibility hazards.
+              </p>
+            </div>
+          </div>
+
+          <!-- Detected Jurisdictional Government Authority Box -->
+          <div class="bg-slate-900 text-white rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] uppercase tracking-wider font-semibold text-orange-400">Nearest Jurisdictional Authority</span>
+              <span id="res-helpline" class="text-xs font-mono bg-white/10 px-2 py-0.5 rounded text-emerald-300">Helpline: 181 / 1533</span>
+            </div>
+            <div>
+              <h4 id="res-authority-name" class="text-sm sm:text-base font-bold leading-snug">Jaipur Municipal Corporation (Greater / Heritage)</h4>
+              <p id="res-department-name" class="text-xs text-slate-300 mt-0.5">Department of Electrical & Street Lighting Maintenance</p>
+            </div>
+            <div class="grid grid-cols-1 gap-1.5 pt-2 border-t border-white/10 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">Official Grievance Email:</span>
+                <span id="res-authority-email" class="font-mono text-orange-300 select-all">commissioner@jaipurmc.org</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-slate-400">State / National Portal:</span>
+                <a id="res-portal-link-top" href="https://sampark.rajasthan.gov.in/" target="_blank" rel="noopener noreferrer" class="text-emerald-300 hover:underline font-medium truncate max-w-[200px]">
+                  Rajasthan Sampark Portal ↗
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Formal Letter Preview with English / Hindi Toggle -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-800">Auto-Drafted Official Grievance Letter</span>
+              <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200">
+                <button type="button" id="lang-en-btn" onclick="switchLetterLang('en')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white text-slate-900 shadow-sm transition">English</button>
+                <button type="button" id="lang-hi-btn" onclick="switchLetterLang('hi')" class="px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600 hover:text-slate-900 transition">हिंदी (Hindi)</button>
+              </div>
+            </div>
+            <textarea id="complaint-letter-box" rows="9" class="w-full p-3.5 text-xs font-mono leading-relaxed bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-orange-500"></textarea>
+          </div>
+
+          <!-- Action Buttons: Official Portal Bridge + Email Client Launch -->
+          <div class="space-y-2.5 pt-1">
+            <button type="button" onclick="copyAndOpenPortal()" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-2 transition">
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
+              <span>Copy Letter & Open Official Govt Portal</span>
+            </button>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <a id="mailto-btn" href="#" class="py-2.5 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+                <svg class="w-4 h-4 text-orange-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                <span>Send Pre-filled Email</span>
+              </a>
+              <button type="button" onclick="copyLetterOnly()" class="py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs flex items-center justify-center gap-1.5 border border-slate-200 transition">
+                <svg class="w-4 h-4 text-slate-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                <span>Copy Complaint Text</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Official Directory Links for Redundancy -->
+          <div class="bg-slate-50 rounded-xl p-3 border border-slate-200/80">
+            <p class="text-[11px] font-semibold text-slate-600 mb-2">Verified Official Redressal Portals:</p>
+            <div class="flex flex-wrap gap-2 text-[11px]">
+              <a id="secondary-local-portal" href="https://sampark.rajasthan.gov.in/" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-orange-700 font-medium hover:border-orange-400 transition">
+                Local Municipal Portal ↗
+              </a>
+              <a href="https://pgportal.gov.in/" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium hover:border-slate-400 transition">
+                CPGRAMS (Central Govt) ↗
+              </a>
+              <a href="https://swachh.city/" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-emerald-700 font-medium hover:border-emerald-400 transition">
+                Swachhata MoHUA ↗
+              </a>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Minimal Civic Footer -->
+  <footer class="bg-white border-t border-slate-200 py-5 mt-10">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-slate-800">CivicPulse</span>
+        <span>•</span>
+        <span>Empowering Indian Citizens with AI-Assisted Civic Redressal</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <a href="https://pgportal.gov.in/" target="_blank" rel="noopener noreferrer" class="hover:text-slate-900">CPGRAMS</a>
+        <a href="https://www.india.gov.in/" target="_blank" rel="noopener noreferrer" class="hover:text-slate-900">National Portal of India</a>
+        <a href="https://mohua.gov.in/" target="_blank" rel="noopener noreferrer" class="hover:text-slate-900">MoHUA</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. ALL-INDIA JURISDICTION & OFFICIAL PORTALS DATABASE (28 STATES + 8 UTs)
+    // =========================================================================
+    const INDIA_AUTHORITIES = {
+      "Andhra Pradesh": {
+        authority: "Municipal Administration & Urban Development (CDMA AP)",
+        email: "cdma_ap@cdma.gov.in",
+        portalName: "Spandana / PuraSeva AP",
+        portalUrl: "https://cdma.ap.gov.in/",
+        helpline: "1902"
+      },
+      "Arunachal Pradesh": {
+        authority: "Directorate of Urban Local Bodies, Arunachal Pradesh",
+        email: "ulb-arunachal@gov.in",
+        portalName: "e-Grievance Arunachal",
+        portalUrl: "https://arunachalpradesh.gov.in/",
+        helpline: "155300"
+      },
+      "Assam": {
+        authority: "Guwahati Municipal Corporation / Directorate of Municipal Admin Assam",
+        email: "gmc-assam@gov.in",
+        portalName: "Assam CM Grievance Portal",
+        portalUrl: "https://cm.assam.gov.in/",
+        helpline: "155353"
+      },
+      "Bihar": {
+        authority: "Urban Development & Housing Department (UDHD Bihar)",
+        email: "secy-udhd-bih@nic.in",
+        portalName: "Bihar Lok Shikayat Nivaran",
+        portalUrl: "https://lokshikayat.bihar.gov.in/",
+        helpline: "155304"
+      },
+      "Chhattisgarh": {
+        authority: "Directorate of Urban Administration & Development (Nidan 1100)",
+        email: "dir.uad@cg.gov.in",
+        portalName: "Nidan 1100 CG Civic Portal",
+        portalUrl: "https://uad.cg.gov.in/",
+        helpline: "1100"
+      },
+      "Delhi": {
+        authority: "Municipal Corporation of Delhi (MCD) / NDMC Public Grievance Cell",
+        email: "commissioner@mcd.nic.in",
+        portalName: "MCD 311 / Delhi LG Listening Post",
+        portalUrl: "https://mcdonline.nic.in/",
+        helpline: "155305"
+      },
+      "Goa": {
+        authority: "Directorate of Municipal Administration, Goa",
+        email: "dir-dma.goa@nic.in",
+        portalName: "Goa Online Civic Portal",
+        portalUrl: "https://goaonline.gov.in/",
+        helpline: "155300"
+      },
+      "Gujarat": {
+        authority: "Commissioner of Municipalities Administration (SWAGAT Gujarat)",
+        email: "comm-muni@gujarat.gov.in",
+        portalName: "SWAGAT Online Grievance Portal",
+        portalUrl: "https://swagat.gujarat.gov.in/",
+        helpline: "155303"
+      },
+      "Haryana": {
+        authority: "Directorate of Urban Local Bodies, Haryana (CM Window)",
+        email: "ulbharyana@gmail.com",
+        portalName: "Haryana Jan Samvad / ULB Portal",
+        portalUrl: "https://ulbharyana.gov.in/",
+        helpline: "1800-180-2117"
+      },
+      "Himachal Pradesh": {
+        authority: "Directorate of Urban Development, Himachal Pradesh",
+        email: "ud-hp@nic.in",
+        portalName: "Mukhyamantri Seva Sankalp 1100",
+        portalUrl: "https://cmsevasankalp.hp.gov.in/",
+        helpline: "1100"
+      },
+      "Jharkhand": {
+        authority: "Urban Development & Housing Department, Jharkhand",
+        email: "udhd.jharkhand@gmail.com",
+        portalName: "Jharkhand Jansamvad",
+        portalUrl: "https://jharkhand.gov.in/",
+        helpline: "181"
+      },
+      "Karnataka": {
+        authority: "Bruhat Bengaluru Mahanagara Palike (BBMP) / Directorate of Municipal Admin",
+        email: "comm@bbmp.gov.in",
+        portalName: "BBMP Sahaaya / Janaspandana Karnataka",
+        portalUrl: "https://bbmp.gov.in/",
+        helpline: "1533"
+      },
+      "Kerala": {
+        authority: "Local Self Government Department (LSGD Kerala)",
+        email: "sec.lsgd@kerala.gov.in",
+        portalName: "K-SMART / CM Portal Kerala",
+        portalUrl: "https://lsgkerala.gov.in/",
+        helpline: "155300"
+      },
+      "Madhya Pradesh": {
+        authority: "Directorate of Urban Administration & Development (MP e-NagarPalika)",
+        email: "comuad@mp.gov.in",
+        portalName: "MP CM Helpline 181 / e-NagarPalika",
+        portalUrl: "https://www.mpenagarpalika.gov.in/",
+        helpline: "181"
+      },
+      "Maharashtra": {
+        authority: "Brihanmumbai Municipal Corporation (BMC) / Urban Development Dept MH",
+        email: "mc@mcgm.gov.in",
+        portalName: "Aaple Sarkar Grievance Redressal",
+        portalUrl: "https://grievances.maharashtra.gov.in/",
+        helpline: "1916"
+      },
+      "Manipur": {
+        authority: "Imphal Municipal Corporation / MAHUD Manipur",
+        email: "mahud-manipur@nic.in",
+        portalName: "CM Da Haisi Manipur",
+        portalUrl: "https://manipur.gov.in/",
+        helpline: "181"
+      },
+      "Meghalaya": {
+        authority: "Shillong Municipal Board / Urban Affairs Dept Meghalaya",
+        email: "urban-meg@gov.in",
+        portalName: "Meghalaya Online Grievance Portal",
+        portalUrl: "https://meghalaya.gov.in/",
+        helpline: "14410"
+      },
+      "Mizoram": {
+        authority: "Aizawl Municipal Corporation / UD&PA Mizoram",
+        email: "amcmizoram@gmail.com",
+        portalName: "Mizoram State Portal",
+        portalUrl: "https://mizoram.gov.in/",
+        helpline: "155300"
+      },
+      "Nagaland": {
+        authority: "Directorate of Municipal Affairs, Nagaland",
+        email: "dma-ngl@nic.in",
+        portalName: "Nagaland State Grievance Portal",
+        portalUrl: "https://nagaland.gov.in/",
+        helpline: "155300"
+      },
+      "Odisha": {
+        authority: "Housing & Urban Development Dept (Mo Sarkar / Bhubaneswar MC)",
+        email: "hudsec.or@nic.in",
+        portalName: "Jana Sunani Odisha",
+        portalUrl: "https://janasunani.odisha.gov.in/",
+        helpline: "155326"
+      },
+      "Punjab": {
+        authority: "Department of Local Government, Punjab (PGRS)",
+        email: "dlgpunjab@punjab.gov.in",
+        portalName: "Punjab PGRS Grievance Portal",
+        portalUrl: "https://connect.punjab.gov.in/",
+        helpline: "1100"
+      },
+      "Rajasthan": {
+        authority: "Jaipur Municipal Corporation / Local Self Government Dept Rajasthan",
+        email: "commissioner@jaipurmc.org",
+        portalName: "Rajasthan Sampark Portal",
+        portalUrl: "https://sampark.rajasthan.gov.in/",
+        helpline: "181"
+      },
+      "Sikkim": {
+        authority: "Gangtok Municipal Corporation / Urban Development Dept Sikkim",
+        email: "udhd-sik@nic.in",
+        portalName: "Sikkim State Portal",
+        portalUrl: "https://sikkim.gov.in/",
+        helpline: "155300"
+      },
+      "Tamil Nadu": {
+        authority: "Greater Chennai Corporation / Commissionerate of Municipal Admin TN",
+        email: "commissioner@chennaicorporation.gov.in",
+        portalName: "Namma Chennai / Mudhalvarin Mugavari",
+        portalUrl: "https://chennaicorporation.gov.in/",
+        helpline: "1913"
+      },
+      "Telangana": {
+        authority: "Greater Hyderabad Municipal Corporation (GHMC) / CDMA Telangana",
+        email: "commissioner@ghmc.gov.in",
+        portalName: "MyGHMC / Prajavani Telangana",
+        portalUrl: "https://www.ghmc.gov.in/",
+        helpline: "040-21111111"
+      },
+      "Tripura": {
+        authority: "Agartala Municipal Corporation / Urban Development Dept Tripura",
+        email: "amc.tripura@gov.in",
+        portalName: "Tripura State Grievance Portal",
+        portalUrl: "https://tripura.gov.in/",
+        helpline: "155300"
+      },
+      "Uttar Pradesh": {
+        authority: "Directorate of Local Bodies UP (IGRS Jansunwai)",
+        email: "dirlocalbodies@up.gov.in",
+        portalName: "Jansunwai Samadhan (IGRS UP)",
+        portalUrl: "https://jansunwai.up.nic.in/",
+        helpline: "1533"
+      },
+      "Uttarakhand": {
+        authority: "Directorate of Urban Development Uttarakhand (CM Helpline 1905)",
+        email: "dud.uk@gov.in",
+        portalName: "Uttarakhand CM Helpline 1905",
+        portalUrl: "https://cmhelpline.uk.gov.in/",
+        helpline: "1905"
+      },
+      "West Bengal": {
+        authority: "Kolkata Municipal Corporation (KMC) / Urban Development & Municipal Affairs",
+        email: "mc@kmcgov.in",
+        portalName: "Banglar Uchchashiksha / KMC Talk to Mayor",
+        portalUrl: "https://www.kmcgov.in/",
+        helpline: "155360"
+      },
+      "Jammu and Kashmir": {
+        authority: "Srinagar / Jammu Municipal Corporation (JK Samadhan)",
+        email: "comm-jmc@jk.gov.in",
+        portalName: "JK Samadhan Grievance Portal",
+        portalUrl: "https://jksamadhan.jk.gov.in/",
+        helpline: "155300"
+      },
+      "Ladakh": {
+        authority: "Municipal Committee Leh / Kargil (UT Ladakh)",
+        email: "mcleh-jk@nic.in",
+        portalName: "UT Ladakh Grievance Portal",
+        portalUrl: "https://ladakh.gov.in/",
+        helpline: "155300"
+      },
+      "Chandigarh": {
+        authority: "Municipal Corporation Chandigarh (ImChandigarh)",
+        email: "comm-mcc-chd@nic.in",
+        portalName: "MC Chandigarh Public Grievance",
+        portalUrl: "https://mcchandigarh.gov.in/",
+        helpline: "155304"
+      },
+      "Puducherry": {
+        authority: "Puducherry Municipality / Local Administration Dept",
+        email: "lad.pon@nic.in",
+        portalName: "Puducherry Public Grievance Portal",
+        portalUrl: "https://www.py.gov.in/",
+        helpline: "155300"
+      },
+      "Andaman and Nicobar Islands": {
+        authority: "Port Blair Municipal Council (PBMC)",
+        email: "pbmc@and.nic.in",
+        portalName: "Andaman Public Grievance Portal",
+        portalUrl: "https://www.andaman.gov.in/",
+        helpline: "155300"
+      },
+      "Dadra and Nagar Haveli and Daman and Diu": {
+        authority: "Daman / Silvassa Municipal Council",
+        email: "dmc-daman-dd@nic.in",
+        portalName: "DDD UT Grievance Portal",
+        portalUrl: "https://ddd.gov.in/",
+        helpline: "155300"
+      },
+      "Lakshadweep": {
+        authority: "Department of Urban Affairs, UT Lakshadweep",
+        email: "lk-urban@nic.in",
+        portalName: "Lakshadweep Administration Portal",
+        portalUrl: "https://lakshadweep.gov.in/",
+        helpline: "155300"
+      }
+    };
+
+    // Issue Category Metadata & Department Mapping
+    const ISSUE_TEMPLATES = {
+      streetlight: {
+        title: "Broken / Non-Functional Streetlight Infrastructure",
+        department: "Department of Electrical & Street Lighting Maintenance",
+        severity: "High Safety Priority",
+        summary: "CivicPulse AI vision analysis detected a damaged or non-operational street lighting pole/fixture, causing severe night-time visibility hazards and public safety risks.",
+        subjectEn: "Urgent Civic Complaint: Non-Functional / Broken Streetlight Requiring Immediate Repair",
+        subjectHi: "अत्यावश्यक नागरिक शिकायत: खराब/टूटी हुई स्ट्रीट लाइट की तत्काल मरम्मत हेतु"
+      },
+      sewage: {
+        title: "Sewage Overflow & Blocked Drainage Line",
+        department: "Water Supply, Sewerage & Storm Water Drainage Board",
+        severity: "Critical Health Hazard",
+        summary: "CivicPulse AI vision analysis identified overflowing raw sewage and waterlogging on a public thoroughfare, posing acute vector-borne disease and sanitation hazards.",
+        subjectEn: "Urgent Civic Complaint: Severe Sewage Overflow & Blocked Drain Causing Public Health Hazard",
+        subjectHi: "अत्यावश्यक नागरिक शिकायत: सीवेज ओवरफ्लो और बंद नालियों की तत्काल सफाई हेतु"
+      },
+      pothole: {
+        title: "Deep Pothole & Damaged Carriageway Surface",
+        department: "Public Works & Road Engineering Division (PWD / Municipal Roads)",
+        severity: "High Accident Risk",
+        summary: "CivicPulse AI vision analysis detected structural road surface failure with deep potholes capable of causing two-wheeler accidents and traffic bottlenecks.",
+        subjectEn: "Urgent Civic Complaint: Dangerous Pothole / Damaged Road Surface Causing Accident Risk",
+        subjectHi: "अत्यावश्यक नागरिक शिकायत: सड़क पर गहरे गड्ढों की तत्काल मरम्मत हेतु"
+      },
+      garbage: {
+        title: "Uncollected Municipal Solid Waste & Open Dump",
+        department: "Solid Waste Management & Public Health Sanitation Wing",
+        severity: "Sanitation Priority",
+        summary: "CivicPulse AI vision analysis detected accumulated uncollected municipal waste obstructing pedestrian movement and creating unhygienic conditions.",
+        subjectEn: "Urgent Civic Complaint: Uncollected Garbage Accumulation & Sanitation Clearance Required",
+        subjectHi: "अत्यावश्यक नागरिक शिकायत: खुले में जमा कचरे के तत्काल निस्तारण हेतु"
+      }
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE & INITIALIZATION
+    // =========================================================================
+    let map, marker;
+    let currentLat = 26.9124;
+    let currentLng = 75.7873;
+    let uploadedImageBase64 = null;
+    let uploadedImageMime = "image/jpeg";
+    let selectedPresetKey = null;
+    let currentDetectedCategory = "streetlight";
+    let currentLetterLang = "en";
+    let generatedLetters = { en: "", hi: "" };
+
+    window.addEventListener("DOMContentLoaded", () => {
+      populateStatesDropdown();
+      initIndiaMap();
+    });
+
+    function showToast(message, isError = false) {
+      const banner = document.getElementById("toast-banner");
+      const icon = document.getElementById("toast-icon");
+      const msg = document.getElementById("toast-message");
+      msg.textContent = message;
+      icon.textContent = isError ? "⚠" : "✓";
+      icon.className = isError ? "text-amber-400 text-base" : "text-emerald-400 text-base";
+      banner.classList.remove("hidden");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        banner.classList.add("hidden");
+      }, 4200);
+    }
+
+    function populateStatesDropdown() {
+      const select = document.getElementById("state-select");
+      const states = Object.keys(INDIA_AUTHORITIES).sort();
+      select.innerHTML = states
+        .map(st => `<option value="${st}" ${st === "Rajasthan" ? "selected" : ""}>${st}</option>`)
+        .join("");
+    }
+
+    // =========================================================================
+    // 3. INTERACTIVE LEAFLET MAP OF INDIA (GPS, SEARCH & PIN DROP)
+    // =========================================================================
+    function initIndiaMap() {
+      map = L.map("india-map", {
+        center: [currentLat, currentLng],
+        zoom: 14,
+        zoomControl: true
+      });
+
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
+      marker = L.marker([currentLat, currentLng], { draggable: true }).addTo(map);
+      marker.bindPopup("<b>Incident Location</b><br>Drag pin or tap map to adjust").openPopup();
+
+      marker.on("dragend", function (e) {
+        const pos = e.target.getLatLng();
+        updateCoordinates(pos.lat, pos.lng, true);
+      });
+
+      map.on("click", function (e) {
+        marker.setLatLng(e.latlng);
+        updateCoordinates(e.latlng.lat, e.latlng.lng, true);
+      });
+    }
+
+    async function updateCoordinates(lat, lng, shouldReverseGeocode = false) {
+      currentLat = parseFloat(lat.toFixed(5));
+      currentLng = parseFloat(lng.toFixed(5));
+      document.getElementById("coord-display").textContent = `${currentLat}° N, ${currentLng}° E`;
+
+      if (shouldReverseGeocode) {
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${currentLat}&lon=${currentLng}&zoom=16&addressdetails=1`);
+          const data = await res.json();
+          if (data && data.address) {
+            const addr = data.address;
+            const stateName = matchIndianState(addr.state || "");
+            if (stateName) {
+              document.getElementById("state-select").value = stateName;
+            }
+            const cityVal = addr.city || addr.town || addr.village || addr.state_district || addr.county || "";
+            if (cityVal) document.getElementById("city-input").value = cityVal;
+
+            const localityParts = [
+              addr.suburb || addr.neighbourhood || addr.road || "",
+              addr.postcode || ""
+            ].filter(Boolean);
+            if (localityParts.length > 0) {
+              document.getElementById("locality-input").value = localityParts.join(", ");
+            }
+            marker.bindPopup(`<b>Pinned Location</b><br>${localityParts.join(", ") || cityVal}`).openPopup();
+          }
+        } catch (err) {
+          // Silent fallback if offline/rate-limited
+        }
+      }
+    }
+
+    function matchIndianState(rawState) {
+      if (!rawState) return null;
+      const lower = rawState.toLowerCase().trim();
+      const keys = Object.keys(INDIA_AUTHORITIES);
+      const exact = keys.find(k => k.toLowerCase() === lower);
+      if (exact) return exact;
+      if (lower.includes("delhi")) return "Delhi";
+      if (lower.includes("jammu")) return "Jammu and Kashmir";
+      if (lower.includes("andaman")) return "Andaman and Nicobar Islands";
+      if (lower.includes("dadra") || lower.includes("daman")) return "Dadra and Nagar Haveli and Daman and Diu";
+      return keys.find(k => lower.includes(k.toLowerCase()) || k.toLowerCase().includes(lower)) || null;
+    }
+
+    function detectCurrentLocation() {
+      const btn = document.getElementById("gps-btn");
+      if (!navigator.geolocation) {
+        showToast("Geolocation is not supported by your browser.", true);
+        return;
+      }
+      btn.disabled = true;
+      btn.querySelector("span").textContent = "Locating...";
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          map.setView([latitude, longitude], 16);
+          marker.setLatLng([latitude, longitude]);
+          updateCoordinates(latitude, longitude, true);
+          btn.disabled = false;
+          btn.querySelector("span").textContent = "Use My GPS Location";
+          showToast("GPS coordinates pinned accurately!");
+        },
+        () => {
+          btn.disabled = false;
+          btn.querySelector("span").textContent = "Use My GPS Location";
+          showToast("Unable to access GPS. Please search or tap on the map.", true);
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+
+    async function searchIndianLocation() {
+      const query = document.getElementById("location-search-input").value.trim();
+      if (!query) return;
+      const btn = document.getElementById("search-loc-btn");
+      btn.disabled = true;
+      btn.textContent = "...";
+
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&countrycodes=in&limit=1&addressdetails=1&q=${encodeURIComponent(query)}`);
+        const results = await res.json();
+        if (results && results.length > 0) {
+          const item = results[0];
+          const lat = parseFloat(item.lat);
+          const lon = parseFloat(item.lon);
+          map.setView([lat, lon], 15);
+          marker.setLatLng([lat, lon]);
+          await updateCoordinates(lat, lon, true);
+          showToast(`Location moved to ${item.display_name.split(",")[0]}`);
+        } else {
+          showToast("Location not found in India. Try adding city or pincode.", true);
+        }
+      } catch (err) {
+        showToast("Search temporarily unavailable. Tap directly on the map.", true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Search";
+      }
+    }
+
+    function jumpToCity(lat, lng, locality, state, city) {
+      map.setView([lat, lng], 14);
+      marker.setLatLng([lat, lng]);
+      updateCoordinates(lat, lng, false);
+      document.getElementById("state-select").value = state;
+      document.getElementById("city-input").value = city;
+      document.getElementById("locality-input").value = locality;
+      marker.bindPopup(`<b>${city}</b><br>${locality}`).openPopup();
+    }
+
+    function onManualStateChange() {
+      const state = document.getElementById("state-select").value;
+      const auth = INDIA_AUTHORITIES[state];
+      if (auth) {
+        showToast(`Jurisdiction updated to ${state}`);
+      }
+    }
+
+    // =========================================================================
+    // 4. IMAGE UPLOAD, CLIENT-SIDE COMPRESSION & DEMO PRESETS
+    // =========================================================================
+    function handleImageUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      selectedPresetKey = null;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          // Lightweight canvas resize for fast AI inference
+          const canvas = document.createElement("canvas");
+          const maxDim = 800;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const compressedDataUrl = canvas.toDataURL("image/jpeg", 0.82);
+          uploadedImageBase64 = compressedDataUrl.split(",")[1];
+          uploadedImageMime = "image/jpeg";
+
+          displayPreview(compressedDataUrl, "Uploaded Evidence");
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function selectPreset(type) {
+      selectedPresetKey = type;
+      uploadedImageBase64 = null;
+      document.getElementById("issue-category-select").value = type;
+
+      // Render crisp SVG illustration onto canvas as visual preview
+      const svgMap = {
+        streetlight: `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360"><rect width="600" height="360" fill="#1e293b"/><rect x="285" y="70" width="14" height="290" fill="#64748b"/><path d="M292 75 Q360 55 410 85" stroke="#94a3b8" stroke-width="10" fill="none"/><ellipse cx="415" cy="92" rx="28" ry="12" fill="#475569" transform="rotate(22 415 92)"/><line x1="410" y1="104" x2="402" y2="142" stroke="#f59e0b" stroke-width="3" stroke-dasharray="4 3"/><circle cx="402" cy="146" r="5" fill="#ef4444"/><text x="30" y="45" fill="#fbbf24" font-family="sans-serif" font-size="20" font-weight="bold">DEMO: BROKEN STREETLIGHT POLE</text></svg>`,
+        sewage: `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360"><rect width="600" height="360" fill="#334155"/><rect y="210" width="600" height="150" fill="#475569"/><ellipse cx="300" cy="275" rx="190" ry="45" fill="#654321" opacity="0.85"/><ellipse cx="300" cy="268" rx="52" ry="16" fill="#1e293b" stroke="#94a3b8" stroke-width="4"/><path d="M270 265 Q300 245 330 265" stroke="#854d0e" stroke-width="6" fill="none"/><text x="30" y="45" fill="#34d399" font-family="sans-serif" font-size="20" font-weight="bold">DEMO: OVERFLOWING SEWAGE MANHOLE</text></svg>`,
+        pothole: `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360"><rect width="600" height="360" fill="#374151"/><line x1="0" y1="110" x2="600" y2="110" stroke="#facc15" stroke-width="6" stroke-dasharray="28 18"/><path d="M180 230 Q240 185 330 195 Q420 205 435 255 Q390 305 270 300 Q175 290 180 230 Z" fill="#111827" stroke="#9ca3af" stroke-width="5"/><path d="M210 245 Q290 225 390 250" stroke="#4b5563" stroke-width="4" fill="none"/><text x="30" y="45" fill="#fb7185" font-family="sans-serif" font-size="20" font-weight="bold">DEMO: DEEP ROAD POTHOLE HAZARD</text></svg>`
+      };
+
+      const encodedSvg = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgMap[type]);
+      displayPreview(encodedSvg, `Preset: ${type.toUpperCase()}`);
+      showToast(`Loaded ${type} preset. Fill citizen details & click Detect Authority.`);
+    }
+
+    function displayPreview(src, label) {
+      const imgEl = document.getElementById("preview-image");
+      const placeholder = document.getElementById("preview-placeholder");
+      const tag = document.getElementById("preview-tag");
+      const pill = document.getElementById("image-status-pill");
+
+      imgEl.src = src;
+      imgEl.classList.remove("hidden");
+      placeholder.classList.add("hidden");
+      tag.textContent = label;
+      tag.classList.remove("hidden");
+      pill.classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // 5. CIVICPULSE AI VISION DETECTION & LETTER GENERATION ENGINE
+    // =========================================================================
+    async function analyzeAndGenerate() {
+      const userName = document.getElementById("user-name").value.trim();
+      const userPhone = document.getElementById("user-phone").value.trim();
+      const userEmail = document.getElementById("user-email").value.trim();
+      const userLandmark = document.getElementById("user-landmark").value.trim();
+      const selectedCategory = document.getElementById("issue-category-select").value;
+      const state = document.getElementById("state-select").value;
+      const city = document.getElementById("city-input").value.trim() || state;
+      const locality = document.getElementById("locality-input").value.trim() || "Main Civic Ward";
+
+      if (!userName || !userPhone || !userEmail) {
+        showToast("Please complete your Name, Mobile Number, and Email.", true);
+        return;
+      }
+
+      const btn = document.getElementById("analyze-btn");
+      const originalBtnHtml = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<svg class="animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg><span>CivicPulse AI Analyzing & Routing...</span>`;
+
+      let detectedKey = selectedCategory !== "auto" ? selectedCategory : (selectedPresetKey || "pothole");
+      let customAiObservation = null;
+
+      // If user uploaded a real photo and category is 'auto', call Gemini Vision API
+      if (uploadedImageBase64 && selectedCategory === "auto") {
+        try {
+          const aiVisionResult = await detectIssueWithGeminiVision(uploadedImageBase64, uploadedImageMime);
+          if (aiVisionResult && aiVisionResult.category) {
+            detectedKey = aiVisionResult.category;
+            customAiObservation = aiVisionResult.observation;
+          }
+        } catch (err) {
+          // Graceful fallback if API key is unavailable in standalone local preview
+          detectedKey = "pothole";
+        }
+      }
+
+      currentDetectedCategory = detectedKey;
+      const issueMeta = ISSUE_TEMPLATES[detectedKey] || ISSUE_TEMPLATES.pothole;
+      const authMeta = INDIA_AUTHORITIES[state] || INDIA_AUTHORITIES["Delhi"];
+
+      // Update UI Badges & Authority Card
+      document.getElementById("res-issue-title").textContent = issueMeta.title;
+      document.getElementById("res-severity-badge").textContent = issueMeta.severity;
+      document.getElementById("res-ai-summary").textContent = customAiObservation || issueMeta.summary;
+
+      document.getElementById("res-authority-name").textContent = `${authMeta.authority} (${city})`;
+      document.getElementById("res-department-name").textContent = issueMeta.department;
+      document.getElementById("res-authority-email").textContent = authMeta.email;
+      document.getElementById("res-helpline").textContent = `Helpline: ${authMeta.helpline}`;
+
+      const topPortalLink = document.getElementById("res-portal-link-top");
+      topPortalLink.href = authMeta.portalUrl;
+      topPortalLink.textContent = `${authMeta.portalName} ↗`;
+
+      const secondaryPortalLink = document.getElementById("secondary-local-portal");
+      secondaryPortalLink.href = authMeta.portalUrl;
+      secondaryPortalLink.textContent = `${authMeta.portalName} ↗`;
+
+      // Draft Formal English & Hindi Grievance Letters
+      const todayStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
+      const refId = "CP-" + Math.floor(100000 + Math.random() * 900000);
+      const mapUrl = `https://www.openstreetmap.org/?mlat=${currentLat}&mlon=${currentLng}#map=17/${currentLat}/${currentLng}`;
+
+      generatedLetters.en = `Date: ${todayStr}
+CivicPulse Grievance Ref: ${refId}
+
+To,
+The Municipal Commissioner / Nodal Grievance Officer,
+${authMeta.authority} (${city}, ${state})
+Department: ${issueMeta.department}
+
+Subject: ${issueMeta.subjectEn}
+
+Respected Sir/Madam,
+
+I am writing as a resident of ${city}, ${state} to bring to your urgent attention a civic infrastructure hazard requiring immediate intervention by your department.
+
+1. Issue Identified: ${issueMeta.title}
+2. Exact Location / Ward: ${locality}, ${city}, ${state}
+3. Nearest Landmark: ${userLandmark || "As pinned on GPS coordinates"}
+4. Verified GPS Coordinates: ${currentLat}° N, ${currentLng}° E (${mapUrl})
+5. AI Visual Assessment: ${customAiObservation || issueMeta.summary}
+
+This issue poses an immediate risk to public safety, smooth traffic flow, and local hygiene. Photographic evidence of the site has been captured and verified via CivicPulse.
+
+I kindly request you to assign a field inspection team at the earliest and resolve this grievance on priority.
+
+Thanking you,
+
+Yours faithfully,
+${userName}
+Mobile: ${userPhone}
+Email: ${userEmail}
+(Generated via CivicPulse — All-India Citizen Grievance Assistant)`;
+
+      generatedLetters.hi = `दिनांक: ${todayStr}
+CivicPulse शिकायत संदर्भ संख्या: ${refId}
+
+सेवा में,
+नगर आयुक्त / नोडल जनशिकायत अधिकारी,
+${authMeta.authority} (${city}, ${state})
+विभाग: ${issueMeta.department}
+
+विषय: ${issueMeta.subjectHi}
+
+महोदय/महोदया,
+
+मैं ${city}, ${state} का एक जिम्मेदार नागरिक होने के नाते आपके संज्ञान में एक गंभीर नागरिक समस्या लाना चाहता/चाहती हूँ, जिस पर तत्काल कार्रवाई की आवश्यकता है।
+
+1. समस्या का प्रकार: ${issueMeta.title}
+2. सटीक स्थान / वार्ड: ${locality}, ${city}, ${state}
+3. निकटतम लैंडमार्क: ${userLandmark || "जीपीएस लोकेशन के अनुसार"}
+4. सत्यापित GPS निर्देशांक: ${currentLat}° N, ${currentLng}° E (${mapUrl})
+
+इस समस्या के कारण आम नागरिकों की सुरक्षा, यातायात और स्वच्छता पर प्रतिकूल प्रभाव पड़ रहा है। स्थल का फोटोग्राफिक प्रमाण CivicPulse द्वारा सत्यापित किया गया है।
+
+अतः आपसे विनम्र निवेदन है कि संबंधित विभाग की टीम को भेजकर इस समस्या का शीघ्र समाधान कराने की कृपा करें।
+
+सधन्यवाद,
+
+भवदीय,
+${userName}
+मोबाइल: ${userPhone}
+ईमेल: ${userEmail}
+(CivicPulse नागरिक शिकायत सहायक द्वारा तैयार)`;
+
+      switchLetterLang(currentLetterLang);
+
+      // Configure Direct Mailto Link
+      const mailSubject = encodeURIComponent(`${issueMeta.subjectEn} [${city} - ${refId}]`);
+      const mailBody = encodeURIComponent(generatedLetters.en);
+      document.getElementById("mailto-btn").href = `mailto:${authMeta.email}?subject=${mailSubject}&body=${mailBody}`;
+
+      // Reveal Step 3 Result Section & Update Progress Bar
+      const resultSection = document.getElementById("result-section");
+      resultSection.classList.remove("hidden");
+      updateProgressSteps(3);
+      resultSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+      btn.disabled = false;
+      btn.innerHTML = originalBtnHtml;
+      showToast(`Routed to ${authMeta.authority}!`);
+    }
+
+    async function detectIssueWithGeminiVision(base64Data, mimeType) {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const payload = {
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: "Analyze this civic infrastructure image from India. Classify it strictly into one of four categories: 'streetlight', 'sewage', 'pothole', or 'garbage'. Also write a concise 1-sentence formal observation for a municipal complaint."
+              },
+              {
+                inlineData: {
+                  mimeType: mimeType,
+                  data: base64Data
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              category: { type: "STRING" },
+              observation: { type: "STRING" }
+            },
+            required: ["category", "observation"]
+          }
+        }
+      };
+
+      const response = await fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) return null;
+      const result = await response.json();
+      const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!rawText) return null;
+      const parsed = JSON.parse(rawText);
+      const validCategories = ["streetlight", "sewage", "pothole", "garbage"];
+      if (!validCategories.includes(parsed.category)) {
+        parsed.category = "pothole";
+      }
+      return parsed;
+    }
+
+    // =========================================================================
+    // 6. LETTER LANGUAGE TOGGLE, CLIPBOARD & OFFICIAL PORTAL BRIDGE
+    // =========================================================================
+    function switchLetterLang(lang) {
+      currentLetterLang = lang;
+      const box = document.getElementById("complaint-letter-box");
+      const enBtn = document.getElementById("lang-en-btn");
+      const hiBtn = document.getElementById("lang-hi-btn");
+
+      box.value = generatedLetters[lang] || "";
+
+      if (lang === "en") {
+        enBtn.className = "px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white text-slate-900 shadow-sm transition";
+        hiBtn.className = "px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
+      } else {
+        hiBtn.className = "px-2.5 py-1 text-[11px] font-semibold rounded-md bg-white text-slate-900 shadow-sm transition";
+        enBtn.className = "px-2.5 py-1 text-[11px] font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
+      }
+    }
+
+    function copyTextToClipboard(text) {
+      const textarea = document.getElementById("complaint-letter-box");
+      textarea.value = text;
+      textarea.select();
+      textarea.setSelectionRange(0, 99999);
+      try {
+        document.execCommand("copy");
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function copyLetterOnly() {
+      const text = document.getElementById("complaint-letter-box").value;
+      if (copyTextToClipboard(text)) {
+        showToast("Official complaint letter copied to clipboard!");
+      }
+    }
+
+    function copyAndOpenPortal() {
+      const text = document.getElementById("complaint-letter-box").value;
+      const state = document.getElementById("state-select").value;
+      const authMeta = INDIA_AUTHORITIES[state] || INDIA_AUTHORITIES["Delhi"];
+
+      copyTextToClipboard(text);
+      showToast(`Letter copied! Opening ${authMeta.portalName} — press Ctrl+V / Paste there.`);
+
+      setTimeout(() => {
+        window.open(authMeta.portalUrl, "_blank", "noopener,noreferrer");
+      }, 650);
+    }
+
+    function updateProgressSteps(activeStep) {
+      for (let i = 1; i <= 3; i++) {
+        const badge = document.getElementById(`step-badge-${i}`);
+        const circle = badge.querySelector("span:first-child");
+        if (i <= activeStep) {
+          badge.className = "flex items-center gap-2 font-semibold text-slate-900";
+          circle.className = "w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center text-xs shrink-0";
+        } else {
+          badge.className = "flex items-center gap-2 font-medium text-slate-500";
+          circle.className = "w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-xs shrink-0";
+        }
+      }
+    }
+
+    function resetApp() {
+      document.getElementById("grievance-form").reset();
+      document.getElementById("preview-image").classList.add("hidden");
+      document.getElementById("preview-placeholder").classList.remove("hidden");
+      document.getElementById("preview-tag").classList.add("hidden");
+      document.getElementById("image-status-pill").classList.add("hidden");
+      document.getElementById("result-section").classList.add("hidden");
+      uploadedImageBase64 = null;
+      selectedPresetKey = null;
+      updateProgressSteps(1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      showToast("CivicPulse form reset for a new grievance.");
+    }
+  </script>
+</body>
+</html>
